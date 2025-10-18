@@ -213,7 +213,7 @@ configure_system_mirror() {
     # 根据Ubuntu版本生成对应的源
     local sources_content
     case $codename in
-        "focal")    # 20.04
+        "focal")
             sources_content=$(cat <<EOF
 deb ${mirror_url}/ubuntu/ focal main restricted universe multiverse
 deb ${mirror_url}/ubuntu/ focal-updates main restricted universe multiverse
@@ -222,7 +222,7 @@ deb ${mirror_url}/ubuntu/ focal-security main restricted universe multiverse
 EOF
 )
             ;;
-        "jammy")    # 22.04
+        "jammy")
             sources_content=$(cat <<EOF
 deb ${mirror_url}/ubuntu/ jammy main restricted universe multiverse
 deb ${mirror_url}/ubuntu/ jammy-updates main restricted universe multiverse
@@ -231,7 +231,7 @@ deb ${mirror_url}/ubuntu/ jammy-security main restricted universe multiverse
 EOF
 )
             ;;
-        "noble")    # 24.04
+        "noble")
             sources_content=$(cat <<EOF
 deb ${mirror_url}/ubuntu/ noble main restricted universe multiverse
 deb ${mirror_url}/ubuntu/ noble-updates main restricted universe multiverse
@@ -281,7 +281,7 @@ install_docker() {
 # ===== 🌐 Docker镜像加速器测试 =====
 test_docker_mirror_speed() {
     if [ "$DRY_RUN" = true ]; then
-        echo "https://registry.cn-hangzhou.aliyuncs.com"  # 返回模拟值
+        echo "https://registry.cn-hangzhou.aliyuncs.com"
         return 0
     fi
     
