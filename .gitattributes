@@ -1,1 +1,19 @@
+# Shell 脚本强制使用 LF
 *.sh text eol=lf
+
+# 配置文件
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# 文档
+*.md text eol=lf
+README* text eol=lf
+
+# Docker 文件
+Dockerfile* text eol=lf
+.dockerignore text eol=lf
+
+# 二进制文件
+*.log binary
+*.tmp binary
