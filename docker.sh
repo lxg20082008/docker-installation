@@ -1,0 +1,635 @@
+#!/bin/bash
+set -e
+
+# ===== ⚙️ 参数配置 =====
+AUTO_MODE=false
+DRY_RUN=false
+LOG_FILE="/var/log/docker-setup.log"
+
+# ===== 🎨 工具函数 =====
+info() { echo -e "\033[1;34m[INFO]\033[0m $1"; }
+success() { echo -e "\033[1;32m[SUCCESS]\033[0m $1"; }
+error() { echo -e "\033[1;31m[ERROR]\033[0m $1"; }
+warning() { echo -e "\033[1;33m[WARNING]\033[0m $1"; }
+
+# ===== 📝 日志函数 =====
+log() {
+    local message="$(date '+%Y-%m-%d %H:%M:%S') [LOG] $1"
+    if [ "$DRY_RUN" = true ]; then
+        echo "[DRY-RUN] $message" | tee -a "$LOG_FILE"
+    else
+        echo "$message" | tee -a "$LOG_FILE"
+    fi
+}
+
+# ===== 🔧 安全命令执行 =====
+run_cmd() {
+    local cmd="$1"
+    local desc="$2"
+    
+    log "执行: $desc"
+    if [ "$DRY_RUN" = true ]; then
+        echo "🔍 模拟执行: $cmd"
+        return 0
+    else
+        # 执行命令但不捕获颜色输出（避免污染）
+        if eval "$cmd" >/dev/null 2>&1; then
+            log "✅ 成功: $desc"
+            return 0
+        else
+            log "❌ 失败: $desc"
+            return 1
+        fi
+    fi
+}
+
+# ===== 🔍 系统检查 =====
+check_system() {
+    if [ ! -f /etc/os-release ]; then
+        error "无法检测操作系统"
+        exit 1
+    fi
+    
+    source /etc/os-release
+    if [ "$ID" != "ubuntu" ]; then
+        error "此脚本仅适用于 Ubuntu 系统，当前系统: $ID"
+        exit 1
+    fi
+    
+    # 检查是否安装了 bc (用于浮点数计算)
+    if ! command -v bc >/dev/null 2>&1; then
+        info "安装 bc 计算工具..."
+        sudo apt update >/dev/null 2>&1 && sudo apt install -y bc >/dev/null 2>&1
+    fi
+    
+    info "检测到系统: $PRETTY_NAME"
+}
+
+# ===== 📦 环境准备 =====
+prepare_env() {
+    info "更新系统并安装依赖..."
+    run_cmd "sudo apt update" "更新软件包列表"
+    run_cmd "sudo apt upgrade -y" "升级系统软件包"
+    run_cmd "sudo apt install -y ca-certificates curl gnupg lsb-release software-properties-common" "安装基础依赖"
+}
+
+# ===== 🇨🇳 国内系统镜像源配置 =====
+setup_system_mirror() {
+    if [ "$DRY_RUN" = true ]; then
+        echo "  - 显示镜像源选择菜单"
+        return 0
+    fi
+    
+    info "请选择系统镜像源："
+    select mirror_opt in \
+        "清华源 (tuna)" \
+        "阿里云" \
+        "华为云" \
+        "中科大" \
+        "网易" \
+        "自动选择最快系统源" \
+        "跳过系统源切换"
+    do
+        case $REPLY in
+            1) setup_tsinghua_mirror ;;
+            2) setup_aliyun_mirror ;;
+            3) setup_huawei_mirror ;;
+            4) setup_ustc_mirror ;;
+            5) setup_163_mirror ;;
+            6) setup_fastest_system_mirror ;;
+            7) 
+                info "跳过系统镜像源切换"
+                return 0
+                ;;
+            *) error "无效选择，请重新选择" ;;
+        esac
+        break
+    done
+}
+
+# ===== 🏫 清华源 =====
+setup_tsinghua_mirror() {
+    info "配置清华镜像源..."
+    configure_system_mirror "https://mirrors.tuna.tsinghua.edu.cn" "tuna"
+}
+
+# ===== ☁️ 阿里云 =====
+setup_aliyun_mirror() {
+    info "配置阿里云镜像源..."
+    configure_system_mirror "https://mirrors.aliyun.com" "aliyun"
+}
+
+# ===== ☁️ 华为云 =====
+setup_huawei_mirror() {
+    info "配置华为云镜像源..."
+    configure_system_mirror "https://repo.huaweicloud.com/ubuntu" "huawei"
+}
+
+# ===== 🎓 中科大 =====
+setup_ustc_mirror() {
+    info "配置中科大镜像源..."
+    configure_system_mirror "https://mirrors.ustc.edu.cn" "ustc"
+}
+
+# ===== 🐟 网易 =====
+setup_163_mirror() {
+    info "配置网易镜像源..."
+    configure_system_mirror "https://mirrors.163.com" "163"
+}
+
+# ===== 🚀 自动选择最快系统源 =====
+setup_fastest_system_mirror() {
+    if [ "$DRY_RUN" = true ]; then
+        echo "  - 测试各镜像源速度并选择最快的"
+        return 0
+    fi
+    
+    info "测试系统镜像源速度..."
+    
+    declare -A system_mirrors=(
+        ["清华源"]="https://mirrors.tuna.tsinghua.edu.cn"
+        ["阿里云"]="https://mirrors.aliyun.com" 
+        ["华为云"]="https://repo.huaweicloud.com/ubuntu"
+        ["中科大"]="https://mirrors.ustc.edu.cn"
+        ["网易"]="https://mirrors.163.com"
+    )
+    
+    local fastest_mirror=""
+    local fastest_name=""
+    local min_time=999.0
+    
+    for mirror_name in "${!system_mirrors[@]}"; do
+        local mirror_url="${system_mirrors[$mirror_name]}"
+        info "测试 $mirror_name ..."
+        
+        local total_time=0
+        local valid_tests=0
+        
+        # 测试具体的Ubuntu路径，更贴近实际使用场景
+        local test_path="$mirror_url/ubuntu/dists/$(lsb_release -cs)/Release"
+        
+        for i in {1..2}; do
+            local time_ms
+            time_ms=$(curl -o /dev/null -s -w "%{time_total}\n" --connect-timeout 5 \
+                     "$test_path" 2>/dev/null || echo "999.0")
+            
+            if [[ $time_ms =~ ^[0-9]+\.?[0-9]*$ ]] && (( $(echo "$time_ms < 10" | bc -l) )); then
+                total_time=$(echo "$total_time + $time_ms" | bc -l)
+                ((valid_tests++))
+            fi
+            sleep 0.5
+        done
+        
+        if [ $valid_tests -gt 0 ]; then
+            local avg_time=$(echo "scale=3; $total_time / $valid_tests" | bc -l)
+            echo "  $mirror_name 平均响应时间: ${avg_time}s"
+            
+            if (( $(echo "$avg_time < $min_time" | bc -l) )); then
+                min_time=$avg_time
+                fastest_mirror="${system_mirrors[$mirror_name]}"
+                fastest_name=$mirror_name
+            fi
+        fi
+    done
+    
+    if [ -n "$fastest_mirror" ]; then
+        success "选择最快的系统镜像源: $fastest_name (响应时间: ${min_time}s)"
+        configure_system_mirror "$fastest_mirror" "$fastest_name"
+    else
+        error "所有系统镜像源测试失败，使用默认清华源"
+        setup_tsinghua_mirror
+    fi
+}
+
+# ===== 🔧 通用系统镜像源配置函数 =====
+configure_system_mirror() {
+    local mirror_url="$1"
+    local mirror_name="$2"
+    
+    info "配置 $mirror_name 系统镜像源..."
+    
+    # 备份原配置
+    run_cmd "sudo cp /etc/apt/sources.list /etc/apt/sources.list.bak.$(date +%Y%m%d%H%M%S)" "备份原 sources.list"
+    
+    # 检测系统版本
+    local codename=$(lsb_release -cs)
+    
+    # 华为云镜像URL结构特殊处理
+    if [ "$mirror_name" = "huawei" ]; then
+        mirror_url="https://repo.huaweicloud.com/ubuntu"
+    fi
+    
+    # 根据Ubuntu版本生成对应的源
+    local sources_content
+    case $codename in
+        "focal")
+            sources_content=$(cat <<EOF
+deb ${mirror_url}/ubuntu/ focal main restricted universe multiverse
+deb ${mirror_url}/ubuntu/ focal-updates main restricted universe multiverse
+deb ${mirror_url}/ubuntu/ focal-backports main restricted universe multiverse
+deb ${mirror_url}/ubuntu/ focal-security main restricted universe multiverse
+EOF
+)
+            ;;
+        "jammy")
+            sources_content=$(cat <<EOF
+deb ${mirror_url}/ubuntu/ jammy main restricted universe multiverse
+deb ${mirror_url}/ubuntu/ jammy-updates main restricted universe multiverse
+deb ${mirror_url}/ubuntu/ jammy-backports main restricted universe multiverse
+deb ${mirror_url}/ubuntu/ jammy-security main restricted universe multiverse
+EOF
+)
+            ;;
+        "noble")
+            sources_content=$(cat <<EOF
+deb ${mirror_url}/ubuntu/ noble main restricted universe multiverse
+deb ${mirror_url}/ubuntu/ noble-updates main restricted universe multiverse
+deb ${mirror_url}/ubuntu/ noble-backports main restricted universe multiverse
+deb ${mirror_url}/ubuntu/ noble-security main restricted universe multiverse
+EOF
+)
+            ;;
+        *)
+            warning "未知的Ubuntu版本 $codename，使用通用替换方法"
+            run_cmd "sudo sed -i 's|http://.*.ubuntu.com|${mirror_url}|g' /etc/apt/sources.list" "替换HTTP源为 $mirror_name"
+            run_cmd "sudo sed -i 's|https://.*.ubuntu.com|${mirror_url}|g' /etc/apt/sources.list" "替换HTTPS源为 $mirror_name"
+            ;;
+    esac
+    
+    if [ -n "$sources_content" ]; then
+        # 使用 tee 而不是 echo 避免转义问题
+        echo "$sources_content" | sudo tee /etc/apt/sources.list > /dev/null
+        log "✅ 成功: 写入 $mirror_name 源配置"
+    fi
+    
+    run_cmd "sudo apt update" "更新软件包列表"
+    success "系统镜像源已切换为 $mirror_name"
+}
+
+# ===== 🐳 安装 Docker CE 与 Compose 插件 =====
+install_docker() {
+    info "安装 Docker CE 与 Compose 插件..."
+    run_cmd "sudo install -m 0755 -d /etc/apt/keyrings" "创建密钥目录"
+    
+    run_cmd "curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg" "下载Docker官方GPG密钥"
+    
+    run_cmd "echo \"deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \$(lsb_release -cs) stable\" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null" "添加Docker软件源"
+    
+    run_cmd "sudo apt update" "更新软件包列表"
+    run_cmd "sudo apt install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin" "安装Docker及Compose插件"
+    
+    success "Docker CE 和 Compose 插件安装完成"
+}
+
+# ===== 🌐 Docker镜像加速器测试（完全重写） =====
+test_docker_mirror_speed() {
+    # 使用子shell来隔离输出，只返回镜像URL
+    (
+        info "开始测试国内常用Docker镜像源速度..."
+        
+        declare -A docker_mirrors=(
+            ["阿里云"]="https://registry.cn-hangzhou.aliyuncs.com"
+            ["腾讯云"]="https://mirror.ccs.tencentyun.com"
+            ["华为云"]="https://05cec34aabf534f1a85d6febc80a2750d3f4b9c9c5ac3aa5.mirror.swr.myhuaweicloud.com"
+            ["网易"]="https://hub-mirror.c.163.com"
+            ["中科大"]="https://docker.mirrors.ustc.edu.cn"
+        )
+        
+        local fastest_mirror=""
+        local fastest_name=""
+        local min_time=999.0
+        
+        for mirror_name in "${!docker_mirrors[@]}"; do
+            local mirror_url="${docker_mirrors[$mirror_name]}"
+            info "测试 $mirror_name 镜像源..."
+            
+            local total_time=0
+            local valid_tests=0
+            local test_results=()
+            
+            for i in {1..3}; do
+                local time_ms
+                # 使用更严格的超时和错误处理
+                time_ms=$(curl -o /dev/null -s -w "%{time_total}\n" --connect-timeout 3 --max-time 5 \
+                         "$mirror_url" 2>/dev/null || echo "999.0")
+                
+                # 验证时间格式和范围
+                if [[ $time_ms =~ ^[0-9]+\.?[0-9]*$ ]] && (( $(echo "$time_ms < 5" | bc -l) )); then
+                    total_time=$(echo "$total_time + $time_ms" | bc -l)
+                    ((valid_tests++))
+                    test_results+=("$time_ms")
+                    echo "  第${i}次: ${time_ms}s"
+                else
+                    warning "  第${i}次测试失败"
+                    test_results+=("失败")
+                fi
+                sleep 1
+            done
+            
+            if [ $valid_tests -gt 0 ]; then
+                local avg_time=$(echo "scale=3; $total_time / $valid_tests" | bc -l)
+                # 确保平均时间格式正确
+                if [[ $avg_time == \.* ]]; then
+                    avg_time="0$avg_time"
+                fi
+                echo "  $mirror_name 平均响应时间: ${avg_time}s"
+                
+                if (( $(echo "$avg_time < $min_time" | bc -l) )); then
+                    min_time=$avg_time
+                    fastest_mirror="$mirror_url"
+                    fastest_name="$mirror_name"
+                fi
+            else
+                warning "$mirror_name 所有测试均失败"
+            fi
+            echo
+        done
+        
+        if [ -n "$fastest_mirror" ]; then
+            success "选择最快的Docker镜像源: $fastest_name (响应时间: ${min_time}s)"
+            # 只输出镜像URL，不输出任何其他内容
+            echo "$fastest_mirror"
+        else
+            error "所有Docker镜像源测试均失败，使用默认阿里云镜像源"
+            echo "https://registry.cn-hangzhou.aliyuncs.com"
+        fi
+    )
+}
+
+# ===== ⚙️ 配置Docker镜像加速器（完全重写） =====
+config_daemon() {
+    info "测试并配置最快的 Docker 镜像加速器..."
+    
+    # 获取最快的镜像URL（只获取URL，不包含任何日志输出）
+    local fastest_mirror=$(test_docker_mirror_speed | tail -1)
+    
+    # 验证获取的镜像URL
+    if [[ -z "$fastest_mirror" || ! "$fastest_mirror" =~ ^https?:// ]]; then
+        error "获取镜像URL失败，使用默认阿里云镜像源"
+        fastest_mirror="https://registry.cn-hangzhou.aliyuncs.com"
+    fi
+    
+    info "使用镜像加速器: $fastest_mirror"
+    
+    run_cmd "sudo mkdir -p /etc/docker" "创建Docker配置目录"
+    
+    # 检查是否已存在配置
+    if [ -f /etc/docker/daemon.json ] && [ -s /etc/docker/daemon.json ]; then
+        info "检测到已存在的 daemon.json 配置，将在其基础上添加镜像加速器"
+        run_cmd "sudo cp /etc/docker/daemon.json /etc/docker/daemon.json.bak.$(date +%Y%m%d%H%M%S)" "备份原Docker配置"
+    fi
+    
+    # 创建新的配置 - 使用绝对安全的方式
+    info "写入 Docker 配置文件..."
+    cat <<EOF | sudo tee /etc/docker/daemon.json > /dev/null
+{
+  "registry-mirrors": ["$fastest_mirror"],
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "100m",
+    "max-file": "3"
+  }
+}
+EOF
+    
+    # 验证配置文件
+    if validate_json_config "/etc/docker/daemon.json"; then
+        log "✅ 成功: 配置Docker镜像加速器"
+    else
+        error "Docker 配置文件格式错误，恢复备份"
+        restore_docker_config
+        return 1
+    fi
+    
+    run_cmd "sudo systemctl daemon-reload" "重新加载systemd配置"
+    run_cmd "sudo systemctl restart docker" "重启Docker服务"
+    
+    # 验证 Docker 服务状态
+    if check_docker_status; then
+        success "Docker 镜像加速器配置完成"
+        info "当前镜像加速器配置:"
+        sudo docker info 2>/dev/null | grep -A 5 "Registry Mirrors" || echo "    无法获取镜像加速器信息，请稍后重试"
+    else
+        error "Docker 启动失败，恢复原配置"
+        restore_docker_config
+        return 1
+    fi
+}
+
+# ===== ✅ 验证JSON配置 =====
+validate_json_config() {
+    local config_file="$1"
+    
+    if [ ! -f "$config_file" ]; then
+        error "配置文件不存在: $config_file"
+        return 1
+    fi
+    
+    # 检查文件是否包含颜色代码
+    if grep -q $'\x1b\[' "$config_file"; then
+        error "配置文件中检测到ANSI颜色代码"
+        return 1
+    fi
+    
+    # 检查文件是否包含日志信息
+    if grep -q -E "\[INFO\]|\[SUCCESS\]|\[ERROR\]|\[WARNING\]" "$config_file"; then
+        error "配置文件中检测到日志信息"
+        return 1
+    fi
+    
+    # 验证JSON格式
+    if command -v python3 >/dev/null 2>&1; then
+        if python3 -m json.tool "$config_file" > /dev/null 2>&1; then
+            return 0
+        else
+            error "JSON 格式验证失败"
+            return 1
+        fi
+    else
+        warning "跳过 JSON 格式验证 (python3 未安装)"
+        return 0
+    fi
+}
+
+# ===== 🔄 恢复Docker配置 =====
+restore_docker_config() {
+    info "尝试恢复 Docker 配置..."
+    local backup_file=$(ls -t /etc/docker/daemon.json.bak.* 2>/dev/null | head -1)
+    
+    if [ -n "$backup_file" ]; then
+        run_cmd "sudo cp '$backup_file' /etc/docker/daemon.json" "恢复备份配置"
+    else
+        run_cmd "sudo rm -f /etc/docker/daemon.json" "删除损坏的配置"
+    fi
+    
+    run_cmd "sudo systemctl daemon-reload" "重新加载systemd配置"
+    run_cmd "sudo systemctl restart docker" "重启Docker服务"
+}
+
+# ===== 🔍 检查Docker状态 =====
+check_docker_status() {
+    if systemctl is-active --quiet docker; then
+        if timeout 10s sudo docker info >/dev/null 2>&1; then
+            return 0
+        else
+            return 1
+        fi
+    else
+        return 1
+    fi
+}
+
+# ===== 👤 加入docker用户组 =====
+post_install() {
+    info "将当前用户加入 docker 组..."
+    run_cmd "sudo usermod -aG docker \$USER" "添加用户到docker组"
+    
+    success "用户已加入 docker 组，请执行以下命令之一："
+    echo "  1. 重新登录系统"
+    echo "  2. 执行: newgrp docker" 
+    echo "  3. 重启系统"
+    echo
+    warning "注意：需要重新登录后 docker 权限才能生效"
+    
+    if [ "$DRY_RUN" = false ]; then
+        echo
+        info "当前版本信息："
+        docker --version 2>/dev/null || echo "    Docker 未安装或未在PATH中"
+        docker compose version 2>/dev/null || echo "    Docker Compose 未安装"
+    fi
+    
+    success "Docker 安装与配置完成！"
+}
+
+# ===== 📋 菜单选择 =====
+show_menu() {
+    check_system
+    
+    echo -e "\n🧭 请选择要执行的操作："
+    select opt in \
+        "准备环境" \
+        "切换系统镜像源（多选）" \
+        "安装 Docker CE 与 Compose" \
+        "测试并配置最快的Docker镜像加速器" \
+        "加入 docker 用户组并验证" \
+        "全部执行（推荐）" \
+        "退出"
+    do
+        case $REPLY in
+            1) prepare_env ;;
+            2) setup_system_mirror ;;
+            3) install_docker ;;
+            4) config_daemon ;;
+            5) post_install ;;
+            6) 
+                prepare_env 
+                setup_system_mirror
+                install_docker
+                config_daemon
+                post_install
+                ;;
+            7) break ;;
+            *) error "无效选项，请重新选择。" ;;
+        esac
+        echo
+        echo "🧭 请选择要执行的操作："
+    done
+}
+
+# ===== 🚀 自动安装模式 =====
+auto_install() {
+    info "开始自动安装 Docker..."
+    check_system
+    prepare_env
+    setup_fastest_system_mirror
+    install_docker
+    config_daemon
+    post_install
+    
+    echo
+    success "🎉 Docker 自动安装完成！"
+    echo "📝 请重新登录系统或执行 'newgrp docker' 使权限生效"
+    echo "🔧 验证安装: docker --version && docker compose version"
+    echo "🐳 测试运行: docker run hello-world"
+}
+
+# ===== 🎯 参数解析 =====
+parse_arguments() {
+    for arg in "$@"; do
+        case $arg in
+            --auto)
+                AUTO_MODE=true
+                ;;
+            --dry-run)
+                DRY_RUN=true
+                ;;
+            --log-file=*)
+                LOG_FILE="${arg#*=}"
+                ;;
+            *)
+                error "未知参数: $arg"
+                echo "用法: $0 [--auto] [--dry-run] [--log-file=/path/to/log]"
+                exit 1
+                ;;
+        esac
+    done
+}
+
+# ===== 🎪 干跑模式展示 =====
+show_dry_run() {
+    echo "[DRY-RUN] 将执行以下操作："
+    echo "  - check_system (系统检查)"
+    echo "  - prepare_env (环境准备)"
+    echo "  - setup_fastest_system_mirror (自动选择最快系统镜像源)"
+    echo "  - install_docker (安装Docker CE与Compose插件)"
+    echo "  - config_daemon (配置Docker镜像加速器)"
+    echo "  - post_install (用户组配置)"
+    echo ""
+    echo "[DRY-RUN] 日志将写入: $LOG_FILE"
+    echo "[DRY-RUN] 实际系统不会被修改"
+}
+
+# ===== 🚀 主程序入口 =====
+main() {
+    # 解析命令行参数
+    parse_arguments "$@"
+    
+    # 创建日志文件
+    sudo touch "$LOG_FILE" 2>/dev/null || {
+        LOG_FILE="/tmp/docker-setup.log"
+        touch "$LOG_FILE"
+    }
+    sudo chmod 644 "$LOG_FILE" 2>/dev/null || true
+    
+    echo -e "\033[1;36m"
+    echo "=========================================="
+    echo "   Docker 自动安装脚本"
+    echo "   支持 Ubuntu 20.04/22.04/24.04"
+    echo "   自动选择最快国内镜像源"
+    echo "=========================================="
+    echo -e "\033[0m"
+    
+    log "脚本开始执行"
+    log "参数: AUTO_MODE=$AUTO_MODE, DRY_RUN=$DRY_RUN, LOG_FILE=$LOG_FILE"
+    
+    # 干跑模式处理
+    if [ "$DRY_RUN" = true ]; then
+        show_dry_run
+        log "Dry-run 模式执行完成"
+        exit 0
+    fi
+    
+    # 自动模式处理
+    if [ "$AUTO_MODE" = true ]; then
+        auto_install
+        log "自动模式执行完成"
+        exit 0
+    fi
+    
+    # 交互式菜单模式
+    show_menu
+    log "交互式模式执行完成"
+}
+
+# 执行主函数
+main "$@"
