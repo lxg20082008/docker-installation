@@ -22,7 +22,7 @@
 ### 一键安装（推荐）
 ```bash
 # 自动模式安装（最快最简单）
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto
 ```
 
 ## 📋 安装方式
@@ -30,25 +30,25 @@ bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/do
 ### 1. 自动安装模式（CI/CD友好）
 ```bash
 # 完全自动安装，无需交互
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto
 
 # 自动安装并指定日志文件
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=/tmp/docker-install.log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=/tmp/docker-install.log
 ```
 
 ### 2. 干跑测试模式（安全预览）
 ```bash
 # 预览将要执行的操作，不实际修改系统
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --dry-run
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --dry-run
 
 # 组合使用：预览自动安装流程
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --dry-run
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --dry-run
 ```
 
 ### 3. 交互式菜单模式（推荐新手）
 ```bash
 # 显示交互菜单，分步选择安装选项
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh)
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh)
 ```
 
 **注意**：安装完成后请重新登录系统或执行 `newgrp docker` 使docker组权限生效。
@@ -97,10 +97,10 @@ bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/do
 **示例**：
 ```bash
 # 基本自动安装
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto
 
 # 自动安装并指定日志
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=/var/log/docker-auto-install.log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=/var/log/docker-auto-install.log
 ```
 
 #### `--dry-run` - 干跑模式
@@ -115,10 +115,10 @@ bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/do
 **示例**：
 ```bash
 # 预览安装流程
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --dry-run
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --dry-run
 
 # 预览自动安装流程
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --dry-run
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --dry-run
 ```
 
 #### `--log-file=PATH` - 日志文件
@@ -130,13 +130,13 @@ bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/do
 **示例**：
 ```bash
 # 使用默认日志位置
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto
 
 # 指定自定义日志文件
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=/home/user/docker-install.log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=/home/user/docker-install.log
 
 # 临时目录日志（无sudo权限时）
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=/tmp/docker-setup.log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=/tmp/docker-setup.log
 ```
 
 #### 无参数 - 交互模式
@@ -153,7 +153,7 @@ bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/do
 **示例**：
 ```bash
 # 交互式安装
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh)
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh)
 ```
 
 ### 🔄 参数组合使用
@@ -161,22 +161,22 @@ bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/do
 #### 有效组合
 ```bash
 # 自动安装 + 干跑测试
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --dry-run
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --dry-run
 
 # 自动安装 + 自定义日志
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=/custom/path.log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=/custom/path.log
 
 # 干跑测试 + 自定义日志
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --dry-run --log-file=/tmp/preview.log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --dry-run --log-file=/tmp/preview.log
 ```
 
 #### 无效组合
 ```bash
 # 错误：多余的参数（脚本会报错）
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --invalid-param
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --invalid-param
 
 # 错误：未知参数
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) -a
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) -a
 ```
 
 ### 🛠️ 使用场景示例
@@ -184,21 +184,21 @@ bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/do
 #### 场景1：生产环境部署
 ```bash
 # 全自动安装，日志记录到系统目录
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=/var/log/docker-production-install.log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=/var/log/docker-production-install.log
 ```
 
 #### 场景2：测试环境验证
 ```bash
 # 先预览，再安装
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --dry-run
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --dry-run
 # 确认无误后执行实际安装
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto
 ```
 
 #### 场景3：受限权限环境
 ```bash
 # 使用用户目录存储日志
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=~/docker-setup.log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=~/docker-setup.log
 ```
 
 #### 场景4：批量服务器部署
@@ -207,14 +207,14 @@ bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/do
 servers="web1 web2 db1 db2"
 for server in $servers; do
   echo "在 $server 上安装 Docker..."
-  ssh $server "bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=/tmp/docker-$server.log"
+  ssh $server "bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=/tmp/docker-$server.log"
 done
 ```
 
 #### 场景5：故障排查
 ```bash
 # 详细日志记录，便于排查问题
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=/var/log/docker-debug-$(date +%Y%m%d-%H%M%S).log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=/var/log/docker-debug-$(date +%Y%m%d-%H%M%S).log
 ```
 
 ### 📊 参数优先级
@@ -245,7 +245,7 @@ bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/do
 #### 参数错误
 ```bash
 # 未知参数会显示错误信息和使用方法
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --invalid
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --invalid
 
 # 输出：
 # [ERROR] 未知参数: --invalid
@@ -255,7 +255,7 @@ bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/do
 #### 权限错误
 ```bash
 # 如果日志文件无法创建，会自动回退到临时目录
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=/root/docker.log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=/root/docker.log
 
 # 输出警告并使用 /tmp/docker-setup.log 作为备用
 ```
@@ -329,7 +329,7 @@ curl -I https://download.docker.com
 如果直接下载失败：
 ```bash
 # 先下载脚本再执行
-curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh -o docker-install.sh
+curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh -o docker-install.sh
 chmod +x docker-install.sh
 ./docker-install.sh --auto
 ```
@@ -367,21 +367,21 @@ sudo rm -rf /var/lib/containerd
 ### 生产环境
 ```bash
 # 使用自动模式并记录详细日志
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --log-file=/var/log/docker-install-$(date +%Y%m%d).log
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --log-file=/var/log/docker-install-$(date +%Y%m%d).log
 ```
 
 ### 测试环境
 ```bash
 # 先干跑测试，再实际安装
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto --dry-run
-bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto --dry-run
+bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto
 ```
 
 ### 批量部署
 ```bash
 # 在多个服务器上执行
 for server in server1 server2 server3; do
-  ssh $server 'bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh/docker.sh) --auto'
+  ssh $server 'bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto'
 done
 ```
 
