@@ -505,45 +505,41 @@ post_install() {
 show_menu() {
     check_system
 
-    # 定义颜色变量
+    # 定义颜色
     GREEN='\033[0;32m'
     CYAN='\033[0;36m'
     YELLOW='\033[1;33m'
     RED='\033[0;31m'
-    NC='\033[0m' # 无色（重置）
-
-    PS3=$'\n'"${CYAN}请选择要执行的操作（输入数字）：${NC}"$'\n'"${YELLOW}0 退出：${NC}"
+    NC='\033[0m' # 重置颜色
 
     while true; do
-        select opt in \
-            "🛠️  ${GREEN}准备环境${NC}" \
-            "🧩  ${GREEN}切换系统镜像源（多选）${NC}" \
-            "🐳  ${GREEN}安装 Docker CE 与 Compose${NC}" \
-            "🚀  ${GREEN}测试并配置最快的 Docker 镜像加速器${NC}" \
-            "👤  ${GREEN}加入 docker 用户组并验证${NC}" \
-            "✅  ${GREEN}全部执行（推荐）${NC}"
-        do
-            if [[ "$REPLY" == "0" ]]; then
-                echo -e "${YELLOW}👋 已退出菜单。${NC}"
-                break 2
-            fi
+        echo -e "${CYAN}\n请选择要执行的操作（输入数字）：${NC}"
+        echo -e "${YELLOW} 0) 退出${NC}"
+        echo -e "${GREEN} 1) 🛠️  准备环境${NC}"
+        echo -e "${GREEN} 2) 🧩  切换系统镜像源（多选）${NC}"
+        echo -e "${GREEN} 3) 🐳  安装 Docker CE 与 Compose${NC}"
+        echo -e "${GREEN} 4) 🚀  测试并配置最快的 Docker 镜像加速器${NC}"
+        echo -e "${GREEN} 5) 👤  加入 docker 用户组并验证${NC}"
+        echo -e "${GREEN} 6) ✅  全部执行（推荐）${NC}"
+        echo -ne "${CYAN}请输入选项编号：${NC} "
+        read -r choice
 
-            case $REPLY in
-                1) prepare_env ;;
-                2) setup_system_mirror ;;
-                3) install_docker ;;
-                4) config_daemon ;;
-                5) post_install ;;
-                6) 
-                    prepare_env 
-                    setup_system_mirror
-                    install_docker
-                    config_daemon
-                    post_install
-                    ;;
-                *) echo -e "${RED}❌ 无效选项，请重新选择。${NC}" ;;
-            esac
-        done
+        case "$choice" in
+            0) echo -e "${YELLOW}👋 已退出菜单。${NC}"; break ;;
+            1) prepare_env ;;
+            2) setup_system_mirror ;;
+            3) install_docker ;;
+            4) config_daemon ;;
+            5) post_install ;;
+            6) 
+                prepare_env 
+                setup_system_mirror
+                install_docker
+                config_daemon
+                post_install
+                ;;
+            *) echo -e "${RED}❌ 无效选项，请重新输入。${NC}" ;;
+        esac
     done
 }
 
