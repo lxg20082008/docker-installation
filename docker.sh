@@ -504,37 +504,49 @@ post_install() {
 # ===== 📋 菜单选择 =====
 show_menu() {
     check_system
-    
-    echo -e "\n🧭 请选择要执行的操作："
-    select opt in \
-        "准备环境" \
-        "切换系统镜像源（多选）" \
-        "安装 Docker CE 与 Compose" \
-        "测试并配置最快的Docker镜像加速器" \
-        "加入 docker 用户组并验证" \
-        "全部执行（推荐）" \
-        "退出"
-    do
-        case $REPLY in
-            1) prepare_env ;;
-            2) setup_system_mirror ;;
-            3) install_docker ;;
-            4) config_daemon ;;
-            5) post_install ;;
-            6) 
-                prepare_env 
-                setup_system_mirror
-                install_docker
-                config_daemon
-                post_install
-                ;;
-            7) break ;;
-            *) error "无效选项，请重新选择。" ;;
-        esac
-        echo
-        echo "🧭 请选择要执行的操作："
+
+    # 定义颜色变量
+    GREEN='\033[0;32m'
+    CYAN='\033[0;36m'
+    YELLOW='\033[1;33m'
+    RED='\033[0;31m'
+    NC='\033[0m' # 无色（重置）
+
+    PS3=$'\n'"${CYAN}请选择要执行的操作（输入数字）：${NC}"$'\n'"${YELLOW}0 退出：${NC}"
+
+    while true; do
+        select opt in \
+            "🛠️  ${GREEN}准备环境${NC}" \
+            "🧩  ${GREEN}切换系统镜像源（多选）${NC}" \
+            "🐳  ${GREEN}安装 Docker CE 与 Compose${NC}" \
+            "🚀  ${GREEN}测试并配置最快的 Docker 镜像加速器${NC}" \
+            "👤  ${GREEN}加入 docker 用户组并验证${NC}" \
+            "✅  ${GREEN}全部执行（推荐）${NC}"
+        do
+            if [[ "$REPLY" == "0" ]]; then
+                echo -e "${YELLOW}👋 已退出菜单。${NC}"
+                break 2
+            fi
+
+            case $REPLY in
+                1) prepare_env ;;
+                2) setup_system_mirror ;;
+                3) install_docker ;;
+                4) config_daemon ;;
+                5) post_install ;;
+                6) 
+                    prepare_env 
+                    setup_system_mirror
+                    install_docker
+                    config_daemon
+                    post_install
+                    ;;
+                *) echo -e "${RED}❌ 无效选项，请重新选择。${NC}" ;;
+            esac
+        done
     done
 }
+
 
 # ===== 🚀 自动安装模式 =====
 auto_install() {
