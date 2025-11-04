@@ -23,6 +23,10 @@
 ```bash
 # 自动模式安装（最快最简单）
 bash <(curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh) --auto
+
+# 也可以把远程脚本下载到本地临时文件，然后执行它：
+curl -sSL https://gitlab.com/imno0001/docker-installation/-/raw/master/docker.sh -o /tmp/docker.sh
+sudo bash /tmp/docker.sh --auto
 ```
 
 ## 📋 安装方式
