@@ -32,12 +32,29 @@ run_cmd() {
         echo "🔍 模拟执行: $cmd"
         return 0
     else
-        # 执行命令但不捕获颜色输出（避免污染）
-        if eval "$cmd" >/dev/null 2>&1; then
+        # 创建临时文件来捕获输出
+        local temp_file
+        temp_file=$(mktemp)
+        
+        # 执行命令，捕获所有输出
+        eval "$cmd" > "$temp_file" 2>&1
+        local exit_code=$?
+        local output
+        output=$(cat "$temp_file")
+        rm -f "$temp_file"
+        
+        if [ $exit_code -eq 0 ]; then
             log "✅ 成功: $desc"
             return 0
         else
             log "❌ 失败: $desc"
+            # 记录错误输出到日志
+            if [ -n "$output" ]; then
+                # 限制错误输出的长度，避免日志过大
+                local truncated_output
+                truncated_output=$(echo "$output" | head -20)
+                log "错误输出: $truncated_output"
+            fi
             return 1
         fi
     fi
