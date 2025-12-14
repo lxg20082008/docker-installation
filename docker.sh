@@ -308,9 +308,27 @@ add_missing_gpg_keys() {
     # 如果下载成功，添加到APT信任
     if [ -f /etc/apt/keyrings/docker-extra.gpg ]; then
         run_cmd "sudo chmod a+r /etc/apt/keyrings/docker-extra.gpg" "设置额外密钥权限"
+        
+        # 同时复制到/etc/apt/trusted.gpg.d/目录，确保APT能识别
+        run_cmd "sudo cp /etc/apt/keyrings/docker-extra.gpg /etc/apt/trusted.gpg.d/docker-extra.gpg 2>/dev/null || true" "复制密钥到APT信任目录"
+        run_cmd "sudo chmod a+r /etc/apt/trusted.gpg.d/docker-extra.gpg 2>/dev/null || true" "设置信任目录密钥权限"
+        
         info "缺失的Docker密钥已添加"
     else
         warning "无法下载缺失的Docker密钥，继续安装..."
+    fi
+    
+    # 添加Cloudflared缺失的密钥
+    info "添加缺失的Cloudflared GPG密钥..."
+    run_cmd "sudo curl -fsSL https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x254B391D8CACCBF8 | sudo gpg --dearmor -o /etc/apt/keyrings/cloudflared-extra1.gpg 2>/dev/null || true" "下载缺失的Cloudflared密钥1"
+    run_cmd "sudo curl -fsSL https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x8A682D308D4E5E73 | sudo gpg --dearmor -o /etc/apt/keyrings/cloudflared-extra2.gpg 2>/dev/null || true" "下载缺失的Cloudflared密钥2"
+    
+    # 如果下载成功，添加到APT信任
+    if [ -f /etc/apt/keyrings/cloudflared-extra1.gpg ]; then
+        run_cmd "sudo cp /etc/apt/keyrings/cloudflared-extra1.gpg /etc/apt/trusted.gpg.d/cloudflared-extra1.gpg 2>/dev/null || true" "复制Cloudflared密钥1"
+    fi
+    if [ -f /etc/apt/keyrings/cloudflared-extra2.gpg ]; then
+        run_cmd "sudo cp /etc/apt/keyrings/cloudflared-extra2.gpg /etc/apt/trusted.gpg.d/cloudflared-extra2.gpg 2>/dev/null || true" "复制Cloudflared密钥2"
     fi
     
     # 检查Cloudflared GPG密钥（如果已添加仓库）
