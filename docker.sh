@@ -36,14 +36,23 @@ run_cmd() {
         local temp_file
         temp_file=$(mktemp)
         
-        # 执行命令，捕获所有输出
-        eval "$cmd" > "$temp_file" 2>&1
+        # 执行命令，捕获所有输出，设置超时避免无限期等待
+        timeout 300 bash -c "eval \"$cmd\"" > "$temp_file" 2>&1
         local exit_code=$?
         local output
         output=$(cat "$temp_file")
         rm -f "$temp_file"
         
-        if [ $exit_code -eq 0 ]; then
+        # 检查超时
+        if [ $exit_code -eq 124 ]; then
+            log "⏰ 超时: $desc (命令执行超过5分钟)"
+            if [ -n "$output" ]; then
+                local truncated_output
+                truncated_output=$(echo "$output" | tail -20)
+                log "最后输出: $truncated_output"
+            fi
+            return 1
+        elif [ $exit_code -eq 0 ]; then
             log "✅ 成功: $desc"
             return 0
         else
