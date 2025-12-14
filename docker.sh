@@ -201,6 +201,58 @@ setup_fastest_system_mirror() {
     fi
 }
 
+# ===== 🔧 添加缺失的GPG密钥 =====
+add_missing_gpg_keys() {
+    info "检查并添加缺失的GPG密钥..."
+    
+    # 创建密钥目录
+    run_cmd "sudo install -m 0755 -d /etc/apt/keyrings 2>/dev/null || true" "确保密钥目录存在"
+    
+    # 检查并添加Docker GPG密钥
+    if ! [ -f /etc/apt/keyrings/docker.gpg ]; then
+        info "添加Docker官方GPG密钥..."
+        run_cmd "curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg" "下载Docker官方GPG密钥"
+        run_cmd "sudo chmod a+r /etc/apt/keyrings/docker.gpg" "设置密钥权限"
+    else
+        info "Docker GPG密钥已存在"
+    fi
+    
+    # 检查Cloudflared GPG密钥（如果已添加仓库）
+    if grep -q "cloudflare" /etc/apt/sources.list.d/* 2>/dev/null || grep -q "cloudflare" /etc/apt/sources.list 2>/dev/null; then
+        if ! [ -f /etc/apt/keyrings/cloudflared.gpg ]; then
+            info "添加Cloudflared GPG密钥..."
+            run_cmd "curl -fsSL https://pkg.cloudflare.com/cloudflared.gpg | sudo gpg --dearmor -o /etc/apt/keyrings/cloudflared.gpg" "下载Cloudflared GPG密钥"
+            run_cmd "sudo chmod a+r /etc/apt/keyrings/cloudflared.gpg" "设置密钥权限"
+        else
+            info "Cloudflared GPG密钥已存在"
+        fi
+    fi
+    
+    # 添加Docker镜像源的GPG密钥（针对国内镜像）
+    local docker_mirror_gpg_added=false
+    
+    # 检查清华镜像源的Docker仓库
+    if grep -q "mirrors.tuna.tsinghua.edu.cn/docker-ce" /etc/apt/sources.list.d/* 2>/dev/null || grep -q "mirrors.tuna.tsinghua.edu.cn/docker-ce" /etc/apt/sources.list 2>/dev/null; then
+        if ! [ -f /etc/apt/keyrings/docker.gpg ]; then
+            info "为清华镜像源的Docker仓库添加GPG密钥..."
+            run_cmd "curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg" "下载Docker官方GPG密钥"
+            run_cmd "sudo chmod a+r /etc/apt/keyrings/docker.gpg" "设置密钥权限"
+            docker_mirror_gpg_added=true
+        fi
+    fi
+    
+    # 检查阿里云镜像源的Docker仓库
+    if grep -q "mirrors.aliyun.com/docker-ce" /etc/apt/sources.list.d/* 2>/dev/null || grep -q "mirrors.aliyun.com/docker-ce" /etc/apt/sources.list 2>/dev/null; then
+        if ! [ -f /etc/apt/keyrings/docker.gpg ] && [ "$docker_mirror_gpg_added" = false ]; then
+            info "为阿里云镜像源的Docker仓库添加GPG密钥..."
+            run_cmd "curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg" "下载Docker官方GPG密钥"
+            run_cmd "sudo chmod a+r /etc/apt/keyrings/docker.gpg" "设置密钥权限"
+        fi
+    fi
+    
+    success "GPG密钥检查完成"
+}
+
 # ===== 🔧 通用系统镜像源配置函数 =====
 configure_system_mirror() {
     local mirror_url="$1"
@@ -262,6 +314,9 @@ EOF
         log "✅ 成功: 写入 $mirror_name 源配置"
     fi
     
+    # 添加缺失的GPG密钥
+    add_missing_gpg_keys
+    
     run_cmd "sudo apt update" "更新软件包列表"
     success "系统镜像源已切换为 $mirror_name"
 }
@@ -281,85 +336,6 @@ install_docker() {
     success "Docker CE 和 Compose 插件安装完成"
 }
 
-# ===== ⚙️ 配置Docker镜像加速器（修改dry-run显示） =====
-config_daemon() {
-    info "测试并配置最快的 Docker 镜像加速器..."
-    
-    if [ "$DRY_RUN" = true ]; then
-        echo "  - 测试各Docker镜像源速度"
-        echo "  - 选择最快的镜像源"
-        echo "  - 生成 /etc/docker/daemon.json 配置文件"
-        echo ""
-        echo "📋 将要生成的 daemon.json 内容："
-        cat <<EOF
-{
-  "registry-mirrors": ["https://registry.cn-hangzhou.aliyuncs.com"],
-  "log-driver": "json-file",
-  "log-opts": {
-    "max-size": "100m",
-    "max-file": "3"
-  }
-}
-EOF
-        echo ""
-        return 0
-    fi
-    
-    # 获取最快的镜像URL（只获取URL，不包含任何日志输出）
-    local fastest_mirror=$(test_docker_mirror_speed | tail -1)
-    
-    # 验证获取的镜像URL
-    if [[ -z "$fastest_mirror" || ! "$fastest_mirror" =~ ^https?:// ]]; then
-        error "获取镜像URL失败，使用默认阿里云镜像源"
-        fastest_mirror="https://registry.cn-hangzhou.aliyuncs.com"
-    fi
-    
-    info "使用镜像加速器: $fastest_mirror"
-    
-    run_cmd "sudo mkdir -p /etc/docker" "创建Docker配置目录"
-    
-    # 检查是否已存在配置
-    if [ -f /etc/docker/daemon.json ] && [ -s /etc/docker/daemon.json ]; then
-        info "检测到已存在的 daemon.json 配置，将在其基础上添加镜像加速器"
-        run_cmd "sudo cp /etc/docker/daemon.json /etc/docker/daemon.json.bak.$(date +%Y%m%d%H%M%S)" "备份原Docker配置"
-    fi
-    
-    # 创建新的配置 - 使用绝对安全的方式
-    info "写入 Docker 配置文件..."
-    cat <<EOF | sudo tee /etc/docker/daemon.json > /dev/null
-{
-  "registry-mirrors": ["$fastest_mirror"],
-  "log-driver": "json-file",
-  "log-opts": {
-    "max-size": "100m",
-    "max-file": "3"
-  }
-}
-EOF
-    
-    # 验证配置文件
-    if validate_json_config "/etc/docker/daemon.json"; then
-        log "✅ 成功: 配置Docker镜像加速器"
-    else
-        error "Docker 配置文件格式错误，恢复备份"
-        restore_docker_config
-        return 1
-    fi
-    
-    run_cmd "sudo systemctl daemon-reload" "重新加载systemd配置"
-    run_cmd "sudo systemctl restart docker" "重启Docker服务"
-    
-    # 验证 Docker 服务状态
-    if check_docker_status; then
-        success "Docker 镜像加速器配置完成"
-        info "当前镜像加速器配置:"
-        sudo docker info 2>/dev/null | grep -A 5 "Registry Mirrors" || echo "    无法获取镜像加速器信息，请稍后重试"
-    else
-        error "Docker 启动失败，恢复原配置"
-        restore_docker_config
-        return 1
-    fi
-}
 
 # ===== 🌐 Docker镜像加速器测试（修改dry-run显示） =====
 test_docker_mirror_speed() {
