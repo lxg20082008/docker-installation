@@ -346,14 +346,20 @@ add_missing_gpg_keys() {
     
     # 添加Cloudflared缺失的密钥
     info "添加缺失的Cloudflared GPG密钥..."
-    run_cmd "sudo curl -fsSL https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x254B391D8CACCBF8 | sudo gpg --dearmor -o /etc/apt/keyrings/cloudflared-extra1.gpg 2>/dev/null || true" "下载缺失的Cloudflared密钥1"
-    run_cmd "sudo curl -fsSL https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x8A682D308D4E5E73 | sudo gpg --dearmor -o /etc/apt/keyrings/cloudflared-extra2.gpg 2>/dev/null || true" "下载缺失的Cloudflared密钥2"
+    # 先删除旧文件，避免curl被挂起
+    run_cmd "sudo rm -f /etc/apt/keyrings/cloudflared-extra1.gpg 2>/dev/null || true" "删除旧的Cloudflared密钥1"
+    run_cmd "sudo rm -f /etc/apt/keyrings/cloudflared-extra2.gpg 2>/dev/null || true" "删除旧的Cloudflared密钥2"
+    
+    # 使用curl直接下载密钥，避免apt-key adv可能被挂起的问题
+    # 使用--fail参数让curl在HTTP错误时失败，避免管道阻塞
+    run_cmd "sudo curl -fsSL --fail https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x254B391D8CACCBF8 2>/dev/null | sudo gpg --dearmor -o /etc/apt/keyrings/cloudflared-extra1.gpg 2>/dev/null || true" "下载缺失的Cloudflared密钥1"
+    run_cmd "sudo curl -fsSL --fail https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x8A682D308D4E5E73 2>/dev/null | sudo gpg --dearmor -o /etc/apt/keyrings/cloudflared-extra2.gpg 2>/dev/null || true" "下载缺失的Cloudflared密钥2"
     
     # 如果下载成功，添加到APT信任
-    if [ -f /etc/apt/keyrings/cloudflared-extra1.gpg ]; then
+    if [ -f /etc/apt/keyrings/cloudflared-extra1.gpg ] && [ -s /etc/apt/keyrings/cloudflared-extra1.gpg ]; then
         run_cmd "sudo cp /etc/apt/keyrings/cloudflared-extra1.gpg /etc/apt/trusted.gpg.d/cloudflared-extra1.gpg 2>/dev/null || true" "复制Cloudflared密钥1"
     fi
-    if [ -f /etc/apt/keyrings/cloudflared-extra2.gpg ]; then
+    if [ -f /etc/apt/keyrings/cloudflared-extra2.gpg ] && [ -s /etc/apt/keyrings/cloudflared-extra2.gpg ]; then
         run_cmd "sudo cp /etc/apt/keyrings/cloudflared-extra2.gpg /etc/apt/trusted.gpg.d/cloudflared-extra2.gpg 2>/dev/null || true" "复制Cloudflared密钥2"
     fi
     
