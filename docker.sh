@@ -294,13 +294,14 @@ add_missing_gpg_keys() {
     run_cmd "sudo install -m 0755 -d /etc/apt/keyrings 2>/dev/null || true" "确保密钥目录存在"
     
     # 检查并添加Docker GPG密钥
-    if ! [ -f /etc/apt/keyrings/docker.gpg ]; then
-        info "添加Docker官方GPG密钥..."
-        run_cmd "curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg" "下载Docker官方GPG密钥"
-        run_cmd "sudo chmod a+r /etc/apt/keyrings/docker.gpg" "设置密钥权限"
-    else
-        info "Docker GPG密钥已存在"
-    fi
+    # 即使文件存在，也可能密钥不正确，所以总是重新下载
+    info "添加Docker官方GPG密钥..."
+    run_cmd "curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg" "下载Docker官方GPG密钥"
+    run_cmd "sudo chmod a+r /etc/apt/keyrings/docker.gpg" "设置密钥权限"
+    
+    # 添加特定的缺失密钥
+    info "添加缺失的Docker GPG密钥..."
+    run_cmd "sudo apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 7EA0A9C3F273FCD8" "添加缺失的Docker密钥"
     
     # 检查Cloudflared GPG密钥（如果已添加仓库）
     local has_cloudflare_repo=false
