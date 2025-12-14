@@ -139,18 +139,38 @@ prepare_env() {
         info "再次尝试apt-get update..."
         run_cmd "sudo DEBIAN_FRONTEND=noninteractive apt-get update -y" "更新软件包列表（第二次尝试）"
         
-        # 如果仍然失败，建议使用Docker官方脚本
+        # 如果仍然失败，提供交互式选项
         if [ $? -ne 0 ]; then
-            warning "apt-get update 仍然失败，系统APT源可能有问题"
-            warning "建议："
-            echo "  1. 检查网络连接"
-            echo "  2. 检查系统时间是否正确"
-            echo "  3. 手动运行: sudo apt-get update"
-            echo "  4. 或使用Docker官方脚本:"
-            echo "     curl -fsSL https://get.docker.com -o get-docker.sh"
-            echo "     sudo sh get-docker.sh"
+            error "apt-get update 仍然失败，系统APT源可能有问题"
             echo ""
-            warning "继续尝试安装Docker，但可能会失败..."
+            echo "⚠️  APT更新失败，可能的原因："
+            echo "  1. 网络连接问题"
+            echo "  2. DNS解析问题"
+            echo "  3. APT源配置错误"
+            echo "  4. 系统时间不正确"
+            echo "  5. GPG密钥问题"
+            echo ""
+            echo "📋 请尝试以下命令手动修复："
+            echo "  sudo rm -f /var/lib/apt/lists/lock /var/lib/dpkg/lock"
+            echo "  sudo apt-get clean"
+            echo "  sudo apt-get update --fix-missing"
+            echo ""
+            
+            # 交互式提示
+            if [ "$AUTO_MODE" = false ]; then
+                echo "❓ 是否希望脚本继续尝试安装Docker？"
+                echo "   (注意：如果APT更新失败，Docker安装可能会失败)"
+                read -p "   继续安装？(y/N): " -n 1 -r
+                echo
+                if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+                    echo "脚本已退出。请手动修复APT问题后重新运行脚本。"
+                    exit 1
+                else
+                    warning "继续尝试安装Docker，但可能会失败..."
+                fi
+            else
+                warning "自动模式下继续尝试安装Docker，但可能会失败..."
+            fi
         fi
     fi
     
