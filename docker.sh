@@ -422,6 +422,26 @@ test_docker_mirror_speed() {
 config_daemon() {
     info "测试并配置最快的 Docker 镜像加速器..."
     
+    if [ "$DRY_RUN" = true ]; then
+        echo "  - 测试各Docker镜像源速度"
+        echo "  - 选择最快的镜像源"
+        echo "  - 生成 /etc/docker/daemon.json 配置文件"
+        echo ""
+        echo "📋 将要生成的 daemon.json 内容："
+        cat <<EOF
+{
+  "registry-mirrors": ["https://registry.cn-hangzhou.aliyuncs.com"],
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "100m",
+    "max-file": "3"
+  }
+}
+EOF
+        echo ""
+        return 0
+    fi
+    
     # 获取最快的镜像URL（只获取URL，不包含任何日志输出）
     local fastest_mirror=$(test_docker_mirror_speed | tail -1)
     
