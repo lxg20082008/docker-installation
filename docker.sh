@@ -294,8 +294,9 @@ add_missing_gpg_keys() {
     run_cmd "sudo install -m 0755 -d /etc/apt/keyrings 2>/dev/null || true" "确保密钥目录存在"
     
     # 检查并添加Docker GPG密钥
-    # 即使文件存在，也可能密钥不正确，所以总是重新下载
+    # 即使文件存在，也可能密钥不正确，所以先删除再重新下载
     info "添加Docker官方GPG密钥..."
+    run_cmd "sudo rm -f /etc/apt/keyrings/docker.gpg 2>/dev/null || true" "删除旧的Docker GPG密钥"
     run_cmd "curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg" "下载Docker官方GPG密钥"
     run_cmd "sudo chmod a+r /etc/apt/keyrings/docker.gpg" "设置密钥权限"
     
@@ -429,9 +430,62 @@ install_docker() {
     info "安装 Docker CE 与 Compose 插件..."
     run_cmd "sudo install -m 0755 -d /etc/apt/keyrings" "创建密钥目录"
     
-    run_cmd "curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg" "下载Docker官方GPG密钥"
+    # 检测当前使用的APT源，选择相应的Docker仓库
+    info "检测当前APT源配置..."
+    local docker_repo_url="https://download.docker.com/linux/ubuntu"
+    local repo_name="Docker官方"
     
-    run_cmd "echo \"deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \$(lsb_release -cs) stable\" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null" "添加Docker软件源"
+    # 检查是否使用清华源
+    if grep -q "mirrors.tuna.tsinghua.edu.cn" /etc/apt/sources.list 2>/dev/null || \
+       ( [ -d /etc/apt/sources.list.d ] && grep -r -q "mirrors.tuna.tsinghua.edu.cn" /etc/apt/sources.list.d/ 2>/dev/null ); then
+        docker_repo_url="https://mirrors.tuna.tsinghua.edu.cn/docker-ce/linux/ubuntu"
+        repo_name="清华镜像源"
+        info "检测到清华镜像源，使用清华镜像源的Docker仓库"
+    
+    # 检查是否使用阿里云源
+    elif grep -q "mirrors.aliyun.com" /etc/apt/sources.list 2>/dev/null || \
+         ( [ -d /etc/apt/sources.list.d ] && grep -r -q "mirrors.aliyun.com" /etc/apt/sources.list.d/ 2>/dev/null ); then
+        docker_repo_url="https://mirrors.aliyun.com/docker-ce/linux/ubuntu"
+        repo_name="阿里云镜像源"
+        info "检测到阿里云镜像源，使用阿里云镜像源的Docker仓库"
+    
+    # 检查是否使用华为云源
+    elif grep -q "repo.huaweicloud.com" /etc/apt/sources.list 2>/dev/null || \
+         ( [ -d /etc/apt/sources.list.d ] && grep -r -q "repo.huaweicloud.com" /etc/apt/sources.list.d/ 2>/dev/null ); then
+        docker_repo_url="https://repo.huaweicloud.com/docker-ce/linux/ubuntu"
+        repo_name="华为云镜像源"
+        info "检测到华为云镜像源，使用华为云镜像源的Docker仓库"
+    
+    # 检查是否使用中科大源
+    elif grep -q "mirrors.ustc.edu.cn" /etc/apt/sources.list 2>/dev/null || \
+         ( [ -d /etc/apt/sources.list.d ] && grep -r -q "mirrors.ustc.edu.cn" /etc/apt/sources.list.d/ 2>/dev/null ); then
+        docker_repo_url="https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu"
+        repo_name="中科大镜像源"
+        info "检测到中科大镜像源，使用中科大镜像源的Docker仓库"
+    
+    # 检查是否使用网易源
+    elif grep -q "mirrors.163.com" /etc/apt/sources.list 2>/dev/null || \
+         ( [ -d /etc/apt/sources.list.d ] && grep -r -q "mirrors.163.com" /etc/apt/sources.list.d/ 2>/dev/null ); then
+        docker_repo_url="https://mirrors.163.com/docker-ce/linux/ubuntu"
+        repo_name="网易镜像源"
+        info "检测到网易镜像源，使用网易镜像源的Docker仓库"
+    
+    else
+        info "使用Docker官方仓库"
+    fi
+    
+    info "使用 $repo_name 的Docker仓库: $docker_repo_url"
+    
+    # 检查是否已经添加了相应的Docker仓库
+    local has_docker_repo=false
+    if [ -f /etc/apt/sources.list.d/docker.list ] && grep -q "$docker_repo_url" /etc/apt/sources.list.d/docker.list 2>/dev/null; then
+        has_docker_repo=true
+        info "$repo_name 的Docker仓库已配置"
+    fi
+    
+    if [ "$has_docker_repo" = false ]; then
+        run_cmd "echo \"deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] $docker_repo_url \$(lsb_release -cs) stable\" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null" "添加$repo_name的Docker软件源"
+    fi
     
     run_cmd "sudo apt update" "更新软件包列表"
     run_cmd "sudo apt install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin" "安装Docker及Compose插件"
