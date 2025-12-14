@@ -103,8 +103,13 @@ check_system() {
 prepare_env() {
     info "更新系统并安装依赖..."
     
-    # 先检查并添加缺失的GPG密钥，避免apt update因密钥缺失而失败
-    add_missing_gpg_keys
+    # 检查是否设置了SKIP_APT_UPDATE环境变量
+    if [ -n "$SKIP_APT_UPDATE" ] && [ "$SKIP_APT_UPDATE" = "true" ]; then
+        info "跳过GPG密钥检查（用户确认已手动执行系统更新）"
+    else
+        # 先检查并添加缺失的GPG密钥，避免apt update因密钥缺失而失败
+        add_missing_gpg_keys
+    fi
     
     # 检查APT锁是否被占用
     info "检查APT锁状态..."
@@ -579,8 +584,13 @@ EOF
         log "✅ 成功: 写入 $mirror_name 源配置"
     fi
     
-    # 添加缺失的GPG密钥
-    add_missing_gpg_keys
+    # 检查是否设置了SKIP_APT_UPDATE环境变量
+    if [ -n "$SKIP_APT_UPDATE" ] && [ "$SKIP_APT_UPDATE" = "true" ]; then
+        info "跳过GPG密钥检查（用户确认已手动执行系统更新）"
+    else
+        # 添加缺失的GPG密钥
+        add_missing_gpg_keys
+    fi
     
     run_cmd "sudo apt update" "更新软件包列表"
     success "系统镜像源已切换为 $mirror_name"
