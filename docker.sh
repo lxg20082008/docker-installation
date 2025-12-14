@@ -138,6 +138,20 @@ prepare_env() {
         # 再次尝试
         info "再次尝试apt-get update..."
         run_cmd "sudo DEBIAN_FRONTEND=noninteractive apt-get update -y" "更新软件包列表（第二次尝试）"
+        
+        # 如果仍然失败，建议使用Docker官方脚本
+        if [ $? -ne 0 ]; then
+            warning "apt-get update 仍然失败，系统APT源可能有问题"
+            warning "建议："
+            echo "  1. 检查网络连接"
+            echo "  2. 检查系统时间是否正确"
+            echo "  3. 手动运行: sudo apt-get update"
+            echo "  4. 或使用Docker官方脚本:"
+            echo "     curl -fsSL https://get.docker.com -o get-docker.sh"
+            echo "     sudo sh get-docker.sh"
+            echo ""
+            warning "继续尝试安装Docker，但可能会失败..."
+        fi
     fi
     
     run_cmd "sudo apt-get upgrade -y" "升级系统软件包"
