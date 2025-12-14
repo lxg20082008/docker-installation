@@ -587,12 +587,13 @@ EOF
     # 检查是否设置了SKIP_APT_UPDATE环境变量
     if [ -n "$SKIP_APT_UPDATE" ] && [ "$SKIP_APT_UPDATE" = "true" ]; then
         info "跳过GPG密钥检查（用户确认已手动执行系统更新）"
+        info "跳过 apt update（用户确认已手动执行系统更新）"
     else
         # 添加缺失的GPG密钥
         add_missing_gpg_keys
+        run_cmd "sudo apt update" "更新软件包列表"
     fi
     
-    run_cmd "sudo apt update" "更新软件包列表"
     success "系统镜像源已切换为 $mirror_name"
 }
 
@@ -893,19 +894,43 @@ auto_install() {
     echo ""
     echo "⚠️  自动安装模式注意事项："
     echo "  1. 脚本将尝试自动执行所有步骤"
-    echo "  2. 如果遇到网络问题，apt-get update可能会失败"
-    echo "  3. 如果apt-get update失败，脚本将继续尝试安装Docker"
-    echo "  4. 如果安装失败，请检查日志文件: $LOG_FILE"
+    echo "  2. 用户已确认手动执行系统更新，跳过apt-get update检测"
+    echo "  3. 如果安装失败，请检查日志文件: $LOG_FILE"
     echo ""
     
     # 等待3秒，让用户看到提示
     sleep 3
     
-    prepare_env
-    setup_fastest_system_mirror
-    install_docker
-    config_daemon
-    post_install
+    # 执行环境准备
+    info "执行环境准备..."
+    if ! prepare_env; then
+        warning "环境准备步骤出现错误，但将继续尝试安装Docker..."
+    fi
+    
+    # 执行系统镜像源切换
+    info "执行系统镜像源切换..."
+    if ! setup_fastest_system_mirror; then
+        warning "系统镜像源切换步骤出现错误，但将继续尝试安装Docker..."
+    fi
+    
+    # 安装Docker
+    info "安装Docker CE与Compose插件..."
+    if ! install_docker; then
+        error "Docker安装失败，请检查日志文件: $LOG_FILE"
+        exit 1
+    fi
+    
+    # 配置Docker镜像加速器
+    info "配置Docker镜像加速器..."
+    if ! config_daemon; then
+        warning "Docker镜像加速器配置步骤出现错误，但Docker已安装成功..."
+    fi
+    
+    # 后置安装步骤
+    info "执行后置安装步骤..."
+    if ! post_install; then
+        warning "后置安装步骤出现错误，但Docker已安装成功..."
+    fi
     
     echo
     success "🎉 Docker 自动安装完成！"
