@@ -89,7 +89,8 @@ prepare_env() {
     # 先检查并添加缺失的GPG密钥，避免apt update因密钥缺失而失败
     add_missing_gpg_keys
     
-    run_cmd "sudo apt update" "更新软件包列表"
+    # 使用非交互方式运行apt update，避免等待用户输入
+    run_cmd "sudo DEBIAN_FRONTEND=noninteractive apt update -y" "更新软件包列表"
     run_cmd "sudo apt upgrade -y" "升级系统软件包"
     run_cmd "sudo apt install -y ca-certificates curl gnupg lsb-release software-properties-common" "安装基础依赖"
 }
