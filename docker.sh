@@ -936,6 +936,35 @@ show_menu() {
 auto_install() {
     info "开始自动安装 Docker..."
     check_system
+    
+    # 在自动模式下，先检查系统状态
+    info "检查系统状态..."
+    
+    # 检查网络连接
+    if ! ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1; then
+        warning "网络连接可能有问题，无法ping通 8.8.8.8"
+        warning "在自动模式下，如果apt-get update失败，脚本将继续尝试安装Docker"
+    fi
+    
+    # 检查磁盘空间
+    local disk_usage
+    disk_usage=$(df -h / | awk 'NR==2 {print $5}' | sed 's/%//' 2>/dev/null || echo "0")
+    if [ "$disk_usage" -gt 90 ]; then
+        warning "磁盘空间不足: 使用率 ${disk_usage}%"
+    fi
+    
+    # 显示自动模式下的注意事项
+    echo ""
+    echo "⚠️  自动安装模式注意事项："
+    echo "  1. 脚本将尝试自动执行所有步骤"
+    echo "  2. 如果遇到网络问题，apt-get update可能会失败"
+    echo "  3. 如果apt-get update失败，脚本将继续尝试安装Docker"
+    echo "  4. 如果安装失败，请检查日志文件: $LOG_FILE"
+    echo ""
+    
+    # 等待3秒，让用户看到提示
+    sleep 3
+    
     prepare_env
     setup_fastest_system_mirror
     install_docker
