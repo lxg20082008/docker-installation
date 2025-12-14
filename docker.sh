@@ -117,59 +117,111 @@ prepare_env() {
     # 使用apt-get而不是apt，更稳定
     info "运行apt-get update..."
     
-    # 先尝试不带-y，看看是否有错误
+    # 使用timeout限制执行时间，避免无限期等待
     local update_output
-    update_output=$(sudo DEBIAN_FRONTEND=noninteractive apt-get update 2>&1)
-    local update_exit=$?
+    local update_exit
     
-    if [ $update_exit -eq 0 ]; then
-        success "apt-get update 成功"
-        log "apt-get update 输出: $(echo "$update_output" | tail -5)"
-    else
-        error "apt-get update 失败，退出码: $update_exit"
-        log "apt-get update 错误输出: $(echo "$update_output" | head -20)"
+    # 检查timeout命令是否可用
+    if command -v timeout >/dev/null 2>&1; then
+        info "使用timeout限制apt-get update执行时间（60秒）..."
+        update_output=$(timeout 60 sudo DEBIAN_FRONTEND=noninteractive apt-get update 2>&1)
+        update_exit=$?
         
-        # 尝试修复可能的GPG密钥问题
-        warning "尝试修复GPG密钥问题..."
-        sudo rm -f /etc/apt/trusted.gpg.d/*.gpg 2>/dev/null || true
-        sudo rm -f /etc/apt/trusted.gpg 2>/dev/null || true
-        sudo apt-key update 2>/dev/null || true
-        
-        # 再次尝试
-        info "再次尝试apt-get update..."
-        run_cmd "sudo DEBIAN_FRONTEND=noninteractive apt-get update -y" "更新软件包列表（第二次尝试）"
-        
-        # 如果仍然失败，提供交互式选项
-        if [ $? -ne 0 ]; then
-            error "apt-get update 仍然失败，系统APT源可能有问题"
+        # 检查是否超时
+        if [ $update_exit -eq 124 ]; then
+            error "apt-get update 超时（60秒），可能被挂起"
+            log "apt-get update 最后输出: $(echo "$update_output" | tail -10)"
+            
+            # 提供手动更新的建议
             echo ""
-            echo "⚠️  APT更新失败，可能的原因："
-            echo "  1. 网络连接问题"
-            echo "  2. DNS解析问题"
-            echo "  3. APT源配置错误"
-            echo "  4. 系统时间不正确"
-            echo "  5. GPG密钥问题"
+            echo "⏰ apt-get update 命令超时，可能的原因："
+            echo "  1. 网络连接缓慢"
+            echo "  2. 镜像源响应慢"
+            echo "  3. 系统资源不足"
             echo ""
-            echo "📋 请尝试以下命令手动修复："
-            echo "  sudo rm -f /var/lib/apt/lists/lock /var/lib/dpkg/lock"
-            echo "  sudo apt-get clean"
-            echo "  sudo apt-get update --fix-missing"
+            echo "💡 建议："
+            echo "  1. 手动运行: sudo apt-get update"
+            echo "  2. 检查网络连接"
+            echo "  3. 尝试更换镜像源"
             echo ""
             
             # 交互式提示
             if [ "$AUTO_MODE" = false ]; then
-                echo "❓ 是否希望脚本继续尝试安装Docker？"
+                echo "❓ 是否希望脚本跳过apt-get update，继续尝试安装Docker？"
                 echo "   (注意：如果APT更新失败，Docker安装可能会失败)"
-                read -p "   继续安装？(y/N): " -n 1 -r
+                read -p "   跳过apt-get update并继续？(y/N): " -n 1 -r
                 echo
                 if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-                    echo "脚本已退出。请手动修复APT问题后重新运行脚本。"
+                    echo "脚本已退出。请手动运行 'sudo apt-get update' 后重新运行脚本。"
                     exit 1
                 else
-                    warning "继续尝试安装Docker，但可能会失败..."
+                    warning "跳过apt-get update，继续尝试安装Docker..."
+                    # 设置标志，跳过后续的apt-get update
+                    local skip_apt_update=true
                 fi
             else
-                warning "自动模式下继续尝试安装Docker，但可能会失败..."
+                warning "自动模式下跳过apt-get update，继续尝试安装Docker..."
+                local skip_apt_update=true
+            fi
+        fi
+    else
+        # 没有timeout命令，直接执行
+        info "timeout命令不可用，直接执行apt-get update..."
+        update_output=$(sudo DEBIAN_FRONTEND=noninteractive apt-get update 2>&1)
+        update_exit=$?
+    fi
+    
+    # 如果没有设置跳过标志，检查执行结果
+    if [ -z "$skip_apt_update" ] || [ "$skip_apt_update" != "true" ]; then
+        if [ $update_exit -eq 0 ]; then
+            success "apt-get update 成功"
+            log "apt-get update 输出: $(echo "$update_output" | tail -5)"
+        elif [ $update_exit -ne 124 ]; then  # 如果不是超时错误
+            error "apt-get update 失败，退出码: $update_exit"
+            log "apt-get update 错误输出: $(echo "$update_output" | head -20)"
+            
+            # 尝试修复可能的GPG密钥问题
+            warning "尝试修复GPG密钥问题..."
+            sudo rm -f /etc/apt/trusted.gpg.d/*.gpg 2>/dev/null || true
+            sudo rm -f /etc/apt/trusted.gpg 2>/dev/null || true
+            sudo apt-key update 2>/dev/null || true
+            
+            # 再次尝试
+            info "再次尝试apt-get update..."
+            run_cmd "sudo DEBIAN_FRONTEND=noninteractive apt-get update -y" "更新软件包列表（第二次尝试）"
+            
+            # 如果仍然失败，提供交互式选项
+            if [ $? -ne 0 ]; then
+                error "apt-get update 仍然失败，系统APT源可能有问题"
+                echo ""
+                echo "⚠️  APT更新失败，可能的原因："
+                echo "  1. 网络连接问题"
+                echo "  2. DNS解析问题"
+                echo "  3. APT源配置错误"
+                echo "  4. 系统时间不正确"
+                echo "  5. GPG密钥问题"
+                echo ""
+                echo "📋 请尝试以下命令手动修复："
+                echo "  sudo rm -f /var/lib/apt/lists/lock /var/lib/dpkg/lock"
+                echo "  sudo apt-get clean"
+                echo "  sudo apt-get update --fix-missing"
+                echo ""
+                
+                # 交互式提示
+                if [ "$AUTO_MODE" = false ]; then
+                    echo "❓ 是否希望脚本继续尝试安装Docker？"
+                    echo "   (注意：如果APT更新失败，Docker安装可能会失败)"
+                    read -p "   继续安装？(y/N): " -n 1 -r
+                    echo
+                    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+                        echo "脚本已退出。请手动修复APT问题后重新运行脚本。"
+                        exit 1
+                    else
+                        warning "继续尝试安装Docker，但可能会失败..."
+                    fi
+                else
+                    warning "自动模式下继续尝试安装Docker，但可能会失败..."
+                fi
             fi
         fi
     fi
