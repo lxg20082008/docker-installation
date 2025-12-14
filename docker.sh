@@ -1056,6 +1056,52 @@ main() {
         exit 0
     fi
     
+    # 在所有模式下，都先询问用户是否要手动执行apt update
+    echo ""
+    echo "⚠️  重要提示：在某些网络环境下，apt-get update 可能会失败或超时"
+    echo "💡 建议："
+    echo "  1. 如果您已经手动执行过 'sudo apt-get update'，可以选择跳过"
+    echo "  2. 如果网络环境不好，建议先手动执行系统更新"
+    echo "  3. 如果选择让脚本自动执行，可能会因网络问题而失败"
+    echo ""
+    
+    # 即使是在自动模式下，也询问用户
+    if [ "$AUTO_MODE" = true ]; then
+        echo "🔧 自动模式已启用，但建议先手动执行系统更新"
+        echo "   您可以在新终端中执行: sudo apt-get update && sudo apt-get upgrade -y"
+        echo "   然后按回车键继续，或按 Ctrl+C 退出脚本手动执行"
+        echo ""
+        read -p "按回车键继续自动安装，或按 Ctrl+C 退出: "
+    else
+        echo "请选择操作："
+        echo "  1) 让脚本自动执行 apt-get update（可能因网络问题失败）"
+        echo "  2) 我已手动执行过系统更新，跳过此步骤"
+        echo "  3) 退出脚本，手动执行系统更新后再运行"
+        echo ""
+        read -p "请输入选项编号 (1/2/3): " -n 1 -r
+        echo
+        
+        case $REPLY in
+            1)
+                info "脚本将自动执行 apt-get update..."
+                ;;
+            2)
+                info "跳过 apt-get update，假设系统已更新..."
+                # 设置环境变量，告诉prepare_env跳过apt-get update
+                export SKIP_APT_UPDATE=true
+                ;;
+            3)
+                info "退出脚本，请手动执行以下命令后重新运行脚本："
+                echo "  sudo apt-get update"
+                echo "  sudo apt-get upgrade -y"
+                exit 0
+                ;;
+            *)
+                error "无效选项，默认选择自动执行 apt-get update"
+                ;;
+        esac
+    fi
+    
     # 自动模式处理
     if [ "$AUTO_MODE" = true ]; then
         auto_install
