@@ -222,7 +222,24 @@ add_missing_gpg_keys() {
     fi
     
     # 检查Cloudflared GPG密钥（如果已添加仓库）
-    if grep -q "cloudflare" /etc/apt/sources.list.d/* 2>/dev/null || grep -q "cloudflare" /etc/apt/sources.list 2>/dev/null; then
+    local has_cloudflare_repo=false
+    
+    # 检查/etc/apt/sources.list
+    if [ -f /etc/apt/sources.list ] && grep -q "cloudflare" /etc/apt/sources.list 2>/dev/null; then
+        has_cloudflare_repo=true
+    fi
+    
+    # 检查/etc/apt/sources.list.d/目录下的文件
+    if [ -d /etc/apt/sources.list.d ] && [ -n "$(ls -A /etc/apt/sources.list.d/ 2>/dev/null)" ]; then
+        for file in /etc/apt/sources.list.d/*; do
+            if [ -f "$file" ] && grep -q "cloudflare" "$file" 2>/dev/null; then
+                has_cloudflare_repo=true
+                break
+            fi
+        done
+    fi
+    
+    if [ "$has_cloudflare_repo" = true ]; then
         if ! [ -f /etc/apt/keyrings/cloudflared.gpg ]; then
             info "添加Cloudflared GPG密钥..."
             run_cmd "curl -fsSL https://pkg.cloudflare.com/cloudflared.gpg | sudo gpg --dearmor -o /etc/apt/keyrings/cloudflared.gpg" "下载Cloudflared GPG密钥"
