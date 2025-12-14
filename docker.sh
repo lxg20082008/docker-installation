@@ -505,12 +505,23 @@ install_docker() {
     if [ -n "$SKIP_APT_UPDATE" ] && [ "$SKIP_APT_UPDATE" = "true" ]; then
         info "跳过 apt update（用户确认已手动执行系统更新）"
     else
-        run_cmd "sudo apt update" "更新软件包列表"
+        run_cmd "sudo apt-get update" "更新软件包列表"
     fi
     
-    run_cmd "sudo apt install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin" "安装Docker及Compose插件"
-    
-    success "Docker CE 和 Compose 插件安装完成"
+    # 检查是否已经安装了docker
+    if command -v docker >/dev/null 2>&1; then
+        info "Docker 已经安装，跳过安装步骤"
+        docker --version
+    else
+        info "开始安装 Docker CE 与 Compose 插件..."
+        echo "这可能需要几分钟时间，请耐心等待..."
+        
+        # 使用apt-get而不是apt，并添加非交互式标志
+        # 借鉴官方安装脚本的做法
+        run_cmd "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin" "安装Docker及Compose插件"
+        
+        success "Docker CE 和 Compose 插件安装完成"
+    fi
 }
 
 
