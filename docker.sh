@@ -36,14 +36,22 @@ run_cmd() {
         local temp_file
         temp_file=$(mktemp)
         
-        # 执行命令，捕获所有输出，设置超时避免无限期等待
-        timeout 300 bash -c "eval \"$cmd\"" > "$temp_file" 2>&1
+        # 检查timeout命令是否可用
+        if ! command -v timeout >/dev/null 2>&1; then
+            warning "timeout命令不可用，将直接执行命令（无超时保护）"
+            # 直接执行命令
+            bash -c "$cmd" > "$temp_file" 2>&1
+        else
+            # 执行命令，捕获所有输出，设置超时避免无限期等待
+            timeout 300 bash -c "$cmd" > "$temp_file" 2>&1
+        fi
+        
         local exit_code=$?
         local output
         output=$(cat "$temp_file")
         rm -f "$temp_file"
         
-        # 检查超时
+        # 检查超时（timeout返回124表示超时）
         if [ $exit_code -eq 124 ]; then
             log "⏰ 超时: $desc (命令执行超过5分钟)"
             if [ -n "$output" ]; then
@@ -98,10 +106,42 @@ prepare_env() {
     # 先检查并添加缺失的GPG密钥，避免apt update因密钥缺失而失败
     add_missing_gpg_keys
     
-    # 使用非交互方式运行apt update，避免等待用户输入
-    run_cmd "sudo DEBIAN_FRONTEND=noninteractive apt update -y" "更新软件包列表"
-    run_cmd "sudo apt upgrade -y" "升级系统软件包"
-    run_cmd "sudo apt install -y ca-certificates curl gnupg lsb-release software-properties-common" "安装基础依赖"
+    # 检查APT锁是否被占用
+    info "检查APT锁状态..."
+    if [ -f /var/lib/apt/lists/lock ] || [ -f /var/lib/dpkg/lock ] || [ -f /var/lib/dpkg/lock-frontend ]; then
+        warning "检测到APT锁文件，尝试释放..."
+        sudo rm -f /var/lib/apt/lists/lock /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend 2>/dev/null || true
+        sleep 2
+    fi
+    
+    # 使用apt-get而不是apt，更稳定
+    info "运行apt-get update..."
+    
+    # 先尝试不带-y，看看是否有错误
+    local update_output
+    update_output=$(sudo DEBIAN_FRONTEND=noninteractive apt-get update 2>&1)
+    local update_exit=$?
+    
+    if [ $update_exit -eq 0 ]; then
+        success "apt-get update 成功"
+        log "apt-get update 输出: $(echo "$update_output" | tail -5)"
+    else
+        error "apt-get update 失败，退出码: $update_exit"
+        log "apt-get update 错误输出: $(echo "$update_output" | head -20)"
+        
+        # 尝试修复可能的GPG密钥问题
+        warning "尝试修复GPG密钥问题..."
+        sudo rm -f /etc/apt/trusted.gpg.d/*.gpg 2>/dev/null || true
+        sudo rm -f /etc/apt/trusted.gpg 2>/dev/null || true
+        sudo apt-key update 2>/dev/null || true
+        
+        # 再次尝试
+        info "再次尝试apt-get update..."
+        run_cmd "sudo DEBIAN_FRONTEND=noninteractive apt-get update -y" "更新软件包列表（第二次尝试）"
+    fi
+    
+    run_cmd "sudo apt-get upgrade -y" "升级系统软件包"
+    run_cmd "sudo apt-get install -y ca-certificates curl gnupg lsb-release software-properties-common" "安装基础依赖"
 }
 
 # ===== 🇨🇳 国内系统镜像源配置 =====
