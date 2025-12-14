@@ -106,183 +106,25 @@ prepare_env() {
     # 检查是否设置了SKIP_APT_UPDATE环境变量
     if [ -n "$SKIP_APT_UPDATE" ] && [ "$SKIP_APT_UPDATE" = "true" ]; then
         info "跳过GPG密钥检查（用户确认已手动执行系统更新）"
+        info "跳过 apt-get update（用户确认已手动执行系统更新）"
     else
         # 先检查并添加缺失的GPG密钥，避免apt update因密钥缺失而失败
         add_missing_gpg_keys
-    fi
-    
-    # 检查APT锁是否被占用
-    info "检查APT锁状态..."
-    if [ -f /var/lib/apt/lists/lock ] || [ -f /var/lib/dpkg/lock ] || [ -f /var/lib/dpkg/lock-frontend ]; then
-        warning "检测到APT锁文件，尝试释放..."
-        sudo rm -f /var/lib/apt/lists/lock /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend 2>/dev/null || true
-        sleep 2
-    fi
-    
-    # 检查是否设置了SKIP_APT_UPDATE环境变量
-    if [ -n "$SKIP_APT_UPDATE" ] && [ "$SKIP_APT_UPDATE" = "true" ]; then
-        info "跳过 apt-get update（用户确认已手动执行系统更新）"
-    else
-        # 在某些网络环境下，apt-get update 可能会失败或超时
-        # 提供选项让用户选择是否让脚本自动执行，或者手动执行
-        info "准备更新系统软件包列表..."
         
-        if [ "$AUTO_MODE" = false ]; then
-            echo ""
-            echo "⚠️  注意：在某些网络环境下，apt-get update 可能会失败或超时"
-            echo "💡 建议："
-            echo "  1. 让脚本自动尝试执行 apt-get update（可能失败）"
-            echo "  2. 手动执行系统更新后继续"
-            echo "  3. 跳过系统更新直接安装Docker（不推荐）"
-            echo ""
-            echo "请选择操作："
-            echo "  1) 让脚本自动执行 apt-get update"
-            echo "  2) 我已手动执行过系统更新，跳过此步骤"
-            echo "  3) 退出脚本，手动执行系统更新后再运行"
-            echo ""
-            read -p "请输入选项编号 (1/2/3): " -n 1 -r
-            echo
-            
-            case $REPLY in
-                1)
-                    info "脚本将自动执行 apt-get update..."
-                    ;;
-                2)
-                    info "跳过 apt-get update，假设系统已更新..."
-                    # 设置标志，跳过apt-get update
-                    local skip_apt_update=true
-                    ;;
-                3)
-                    info "退出脚本，请手动执行以下命令后重新运行脚本："
-                    echo "  sudo apt-get update"
-                    echo "  sudo apt-get upgrade -y"
-                    exit 0
-                    ;;
-                *)
-                    error "无效选项，默认选择自动执行 apt-get update"
-                    ;;
-            esac
-        else
-            info "自动模式下，脚本将尝试执行 apt-get update..."
+        # 检查APT锁是否被占用
+        info "检查APT锁状态..."
+        if [ -f /var/lib/apt/lists/lock ] || [ -f /var/lib/dpkg/lock ] || [ -f /var/lib/dpkg/lock-frontend ]; then
+            warning "检测到APT锁文件，尝试释放..."
+            sudo rm -f /var/lib/apt/lists/lock /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend 2>/dev/null || true
+            sleep 2
         fi
         
-        # 如果没有设置跳过标志，执行apt-get update
-        if [ -z "$skip_apt_update" ] || [ "$skip_apt_update" != "true" ]; then
-            info "运行apt-get update..."
-            
-            # 使用timeout限制执行时间，避免无限期等待
-            local update_output
-            local update_exit
-            
-            # 检查timeout命令是否可用
-            if command -v timeout >/dev/null 2>&1; then
-                info "使用timeout限制apt-get update执行时间（60秒）..."
-                update_output=$(timeout 60 sudo DEBIAN_FRONTEND=noninteractive apt-get update 2>&1)
-                update_exit=$?
-                
-                # 检查是否超时
-                if [ $update_exit -eq 124 ]; then
-                    error "apt-get update 超时（60秒），可能被挂起"
-                    log "apt-get update 最后输出: $(echo "$update_output" | tail -10)"
-                    
-                    # 提供手动更新的建议
-                    echo ""
-                    echo "⏰ apt-get update 命令超时，可能的原因："
-                    echo "  1. 网络连接缓慢"
-                    echo "  2. 镜像源响应慢"
-                    echo "  3. 系统资源不足"
-                    echo ""
-                    echo "💡 建议手动执行："
-                    echo "  sudo apt-get update"
-                    echo ""
-                    
-                    # 交互式提示
-                    if [ "$AUTO_MODE" = false ]; then
-                        echo "❓ 是否希望脚本跳过apt-get update，继续尝试安装Docker？"
-                        echo "   (注意：如果APT更新失败，Docker安装可能会失败)"
-                        read -p "   跳过apt-get update并继续？(y/N): " -n 1 -r
-                        echo
-                        if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-                            echo "脚本已退出。请手动运行 'sudo apt-get update' 后重新运行脚本。"
-                            exit 1
-                        else
-                            warning "跳过apt-get update，继续尝试安装Docker..."
-                            # 设置标志，跳过后续的apt-get update
-                            local skip_apt_update_after_timeout=true
-                        fi
-                    else
-                        warning "自动模式下跳过apt-get update，继续尝试安装Docker..."
-                        local skip_apt_update_after_timeout=true
-                    fi
-                fi
-            else
-                # 没有timeout命令，直接执行
-                info "timeout命令不可用，直接执行apt-get update..."
-                update_output=$(sudo DEBIAN_FRONTEND=noninteractive apt-get update 2>&1)
-                update_exit=$?
-            fi
-            
-            # 如果没有设置超时后跳过标志，检查执行结果
-            if [ -z "$skip_apt_update_after_timeout" ] || [ "$skip_apt_update_after_timeout" != "true" ]; then
-                if [ $update_exit -eq 0 ]; then
-                    success "apt-get update 成功"
-                    log "apt-get update 输出: $(echo "$update_output" | tail -5)"
-                elif [ $update_exit -ne 124 ]; then  # 如果不是超时错误
-                    error "apt-get update 失败，退出码: $update_exit"
-                    log "apt-get update 错误输出: $(echo "$update_output" | head -20)"
-                    
-                    # 尝试修复可能的GPG密钥问题
-                    warning "尝试修复GPG密钥问题..."
-                    sudo rm -f /etc/apt/trusted.gpg.d/*.gpg 2>/dev/null || true
-                    sudo rm -f /etc/apt/trusted.gpg 2>/dev/null || true
-                    sudo apt-key update 2>/dev/null || true
-                    
-                    # 再次尝试
-                    info "再次尝试apt-get update..."
-                    run_cmd "sudo DEBIAN_FRONTEND=noninteractive apt-get update -y" "更新软件包列表（第二次尝试）"
-                    
-                    # 如果仍然失败，提供交互式选项
-                    if [ $? -ne 0 ]; then
-                        error "apt-get update 仍然失败，系统APT源可能有问题"
-                        echo ""
-                        echo "⚠️  APT更新失败，可能的原因："
-                        echo "  1. 网络连接问题"
-                        echo "  2. DNS解析问题"
-                        echo "  3. APT源配置错误"
-                        echo "  4. 系统时间不正确"
-                        echo "  5. GPG密钥问题"
-                        echo ""
-                        echo "📋 请尝试以下命令手动修复："
-                        echo "  sudo rm -f /var/lib/apt/lists/lock /var/lib/dpkg/lock"
-                        echo "  sudo apt-get clean"
-                        echo "  sudo apt-get update --fix-missing"
-                        echo ""
-                        
-                        # 交互式提示
-                        if [ "$AUTO_MODE" = false ]; then
-                            echo "❓ 是否希望脚本继续尝试安装Docker？"
-                            echo "   (注意：如果APT更新失败，Docker安装可能会失败)"
-                            read -p "   继续安装？(y/N): " -n 1 -r
-                            echo
-                            if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-                                echo "脚本已退出。请手动修复APT问题后重新运行脚本。"
-                                exit 1
-                            else
-                                warning "继续尝试安装Docker，但可能会失败..."
-                            fi
-                        else
-                            warning "自动模式下继续尝试安装Docker，但可能会失败..."
-                        fi
-                    fi
-                fi
-            fi
-        else
-            info "已跳过 apt-get update，假设系统已更新"
-        fi
+        # 执行apt-get update
+        run_cmd "sudo apt update" "更新软件包列表"
     fi
     
-    run_cmd "sudo apt-get upgrade -y" "升级系统软件包"
-    run_cmd "sudo apt-get install -y ca-certificates curl gnupg lsb-release software-properties-common" "安装基础依赖"
+    run_cmd "sudo apt upgrade -y" "升级系统软件包"
+    run_cmd "sudo apt install -y ca-certificates curl gnupg lsb-release software-properties-common" "安装基础依赖"
 }
 
 # ===== 🇨🇳 国内系统镜像源配置 =====
@@ -659,7 +501,13 @@ install_docker() {
         run_cmd "echo \"deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] $docker_repo_url \$(lsb_release -cs) stable\" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null" "添加$repo_name的Docker软件源"
     fi
     
-    run_cmd "sudo apt update" "更新软件包列表"
+    # 检查是否设置了SKIP_APT_UPDATE环境变量
+    if [ -n "$SKIP_APT_UPDATE" ] && [ "$SKIP_APT_UPDATE" = "true" ]; then
+        info "跳过 apt update（用户确认已手动执行系统更新）"
+    else
+        run_cmd "sudo apt update" "更新软件包列表"
+    fi
+    
     run_cmd "sudo apt install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin" "安装Docker及Compose插件"
     
     success "Docker CE 和 Compose 插件安装完成"
