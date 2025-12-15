@@ -199,6 +199,7 @@ setup_fastest_system_mirror() {
     fi
     
     info "测试系统镜像源速度..."
+    echo "📊 正在测试各镜像源响应时间，这可能需要几秒钟..."
     
     declare -A system_mirrors=(
         ["清华源"]="https://mirrors.tuna.tsinghua.edu.cn"
@@ -236,13 +237,15 @@ setup_fastest_system_mirror() {
         
         if [ $valid_tests -gt 0 ]; then
             local avg_time=$(echo "scale=3; $total_time / $valid_tests" | bc -l)
-            echo "  $mirror_name 平均响应时间: ${avg_time}s"
+            echo "  ✅ $mirror_name 平均响应时间: ${avg_time}s"
             
             if (( $(echo "$avg_time < $min_time" | bc -l) )); then
                 min_time=$avg_time
                 fastest_mirror="${system_mirrors[$mirror_name]}"
                 fastest_name=$mirror_name
             fi
+        else
+            echo "  ⚠️  $mirror_name 测试失败"
         fi
     done
     
@@ -606,6 +609,85 @@ test_docker_mirror_speed() {
     )
 }
 
+# ===== ⚙️ 配置Docker镜像加速器（完全重写） =====
+config_daemon() {
+    info "测试并配置最快的 Docker 镜像加速器..."
+    
+    if [ "$DRY_RUN" = true ]; then
+        echo "  - 测试各Docker镜像源速度"
+        echo "  - 选择最快的镜像源"
+        echo "  - 生成 /etc/docker/daemon.json 配置文件"
+        echo ""
+        echo "📋 将要生成的 daemon.json 内容："
+        cat <<EOF
+{
+  "registry-mirrors": ["https://registry.cn-hangzhou.aliyuncs.com"],
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "100m",
+    "max-file": "3"
+  }
+}
+EOF
+        echo ""
+        return 0
+    fi
+    
+    # 获取最快的镜像URL（只获取URL，不包含任何日志输出）
+    local fastest_mirror=$(test_docker_mirror_speed | tail -1)
+    
+    # 验证获取的镜像URL
+    if [[ -z "$fastest_mirror" || ! "$fastest_mirror" =~ ^https?:// ]]; then
+        error "获取镜像URL失败，使用默认阿里云镜像源"
+        fastest_mirror="https://registry.cn-hangzhou.aliyuncs.com"
+    fi
+    
+    info "使用镜像加速器: $fastest_mirror"
+    
+    run_cmd "sudo mkdir -p /etc/docker" "创建Docker配置目录"
+    
+    # 检查是否已存在配置
+    if [ -f /etc/docker/daemon.json ] && [ -s /etc/docker/daemon.json ]; then
+        info "检测到已存在的 daemon.json 配置，将在其基础上添加镜像加速器"
+        run_cmd "sudo cp /etc/docker/daemon.json /etc/docker/daemon.json.bak.$(date +%Y%m%d%H%M%S)" "备份原Docker配置"
+    fi
+    
+    # 创建新的配置 - 使用绝对安全的方式
+    info "写入 Docker 配置文件..."
+    cat <<EOF | sudo tee /etc/docker/daemon.json > /dev/null
+{
+  "registry-mirrors": ["$fastest_mirror"],
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "100m",
+    "max-file": "3"
+  }
+}
+EOF
+    
+    # 验证配置文件
+    if validate_json_config "/etc/docker/daemon.json"; then
+        log "✅ 成功: 配置Docker镜像加速器"
+    else
+        error "Docker 配置文件格式错误，恢复备份"
+        restore_docker_config
+        return 1
+    fi
+    
+    run_cmd "sudo systemctl daemon-reload" "重新加载systemd配置"
+    run_cmd "sudo systemctl restart docker" "重启Docker服务"
+    
+    # 验证 Docker 服务状态
+    if check_docker_status; then
+        success "Docker 镜像加速器配置完成"
+        info "当前镜像加速器配置:"
+        sudo docker info 2>/dev/null | grep -A 5 "Registry Mirrors" || echo "    无法获取镜像加速器信息，请稍后重试"
+    else
+        error "Docker 启动失败，恢复原配置"
+        restore_docker_config
+        return 1
+    fi
+}
 
 # ===== ✅ 验证JSON配置 =====
 validate_json_config() {
